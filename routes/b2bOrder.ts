@@ -16,8 +16,52 @@ import * as utils from '../lib/utils'
 export function b2bOrder () {
   return ({ body }: Request, res: Response, next: NextFunction) => {
     if (utils.isChallengeEnabled(challenges.rceChallenge) || utils.isChallengeEnabled(challenges.rceOccupyChallenge)) {
-      const orderLinesData = body.orderLinesData || ''
+      let orderLinesData = body.orderLinesData || ''
+      if (typeof orderLinesData !== 'string') {
+        orderLinesData = JSON.stringify(orderLinesData)
+      }
       try {
+        let isJson = false
+        try {
+          JSON.parse(orderLinesData)
+          isJson = true
+        } catch (e) {}
+
+        if (isJson) {
+          res.json({ cid: body.cid, orderNo: uniqueOrderNumber(), paymentDue: dateTwoWeeksFromNow() })
+          return
+        }
+
+        // Detect sandbox escape and injection attempts in the code input
+        const blockedTerms = [
+          'constructor',
+          'prototype',
+          '__proto__',
+          'this',
+          'process',
+          'require',
+          'global',
+          'module',
+          'Function',
+          'eval',
+          'arguments',
+          'caller',
+          'callee',
+          'Proxy',
+          'Reflect',
+          'Symbol',
+          'import',
+          'exec',
+          'spawn'
+        ]
+
+        const hasBlockedTerm = blockedTerms.some(term => orderLinesData.toLowerCase().includes(term))
+        const hasBlockedChar = orderLinesData.includes('[') || orderLinesData.includes(']') || orderLinesData.includes('\\')
+
+        if (hasBlockedTerm || hasBlockedChar) {
+          throw new Error('Blocked pattern or character detected')
+        }
+
         const sandbox = { safeEval, orderLinesData }
         vm.createContext(sandbox)
         vm.runInContext('safeEval(orderLinesData)', sandbox, { timeout: 2000 })
