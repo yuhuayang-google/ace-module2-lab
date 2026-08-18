@@ -14,6 +14,8 @@ import { challenges } from '../data/datacache'
 import * as security from '../lib/insecurity'
 import { UserModel } from '../models/user'
 import * as utils from '../lib/utils'
+// @ts-expect-error FIXME due to non-existing type definitions for notevil
+import { eval as safeEval } from 'notevil'
 
 const entities = new Entities()
 
@@ -58,7 +60,31 @@ export function getUserProfile () {
         if (!code) {
           throw new Error('Username is null')
         }
-        username = eval(code) // eslint-disable-line no-eval
+        const blockedTerms = [
+          'constructor',
+          'prototype',
+          '__proto__',
+          'this',
+          'process',
+          'require',
+          'global',
+          'module',
+          'Function',
+          'eval',
+          'arguments',
+          'caller',
+          'callee',
+          'Proxy',
+          'Reflect',
+          'Symbol',
+          'import',
+          'exec',
+          'spawn'
+        ]
+        if (blockedTerms.some(term => code.toLowerCase().includes(term))) {
+          throw new Error('Blocked pattern detected')
+        }
+        username = safeEval(code)
       } catch (err) {
         username = '\\' + username
       }
